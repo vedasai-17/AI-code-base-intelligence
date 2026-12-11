@@ -9,6 +9,7 @@ celery_app = Celery(
     backend=settings.redis_url,
     include=[
         "app.tasks.repository_indexing",
+        "app.tasks.agentic_rag",
     ],
 )
 
