@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -113,3 +115,60 @@ class RerankedSearchResult(BaseModel):
 class RerankedSearchResponse(BaseModel):
     query: str
     results: list[RerankedSearchResult]
+
+class VectorlessSearchRequest(BaseModel):
+    repository_id: int
+    query: str
+    top_k: int = Field(
+        default=5,
+        ge=1,
+        le=20,
+    )
+    navigation: Literal["lexical", "llm"] | None = None
+
+
+class VectorlessSearchResult(BaseModel):
+    node_id: int
+    node_type: str
+    symbol: str | None
+    path: str
+    language: str | None
+    start_line: int
+    end_line: int
+    content: str
+    score: float
+    trail: list[str]
+
+
+class VectorlessSearchResponse(BaseModel):
+    query: str
+    results: list[VectorlessSearchResult]
+
+
+class FusedSearchRequest(BaseModel):
+    repository_id: int
+    query: str
+    top_k: int = Field(
+        default=5,
+        ge=1,
+        le=20,
+    )
+
+
+class FusedSearchResult(BaseModel):
+    chunk_id: int | None = None
+    node_id: int | None = None
+    path: str
+    language: str | None = None
+    start_line: int
+    end_line: int
+    content: str
+    rrf_score: float
+    reranker_score: float | None = None
+    sources: dict[str, int]
+    trail: list[str] | None = None
+
+
+class FusedSearchResponse(BaseModel):
+    query: str
+    results: list[FusedSearchResult]

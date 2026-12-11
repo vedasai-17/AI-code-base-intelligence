@@ -3,6 +3,7 @@ from app.models.repository import Repository
 from app.models.code_file import CodeFile
 from app.models.code_chunk import CodeChunk
 from app.models.code_symbol import CodeSymbol
+from app.models.code_node import CodeNode
 
 __all__ = [
     "User",
@@ -10,4 +11,5 @@ __all__ = [
     "CodeFile",
     "CodeChunk",
     "CodeSymbol",
+    "CodeNode",
 ]

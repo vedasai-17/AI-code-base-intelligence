@@ -12,6 +12,20 @@ class Settings(BaseSettings):
     jwt_secret_key: str
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
+
+    # LLM
+    llm_timeout_seconds: float = 120.0
+
+    # Vectorless tree index
+    tree_summary_mode: str = "structural"  # structural | llm
+    tree_navigation_mode: str = "lexical"  # lexical | llm
+    tree_beam_width: int = 3
+
+    # Agentic RAG
+    agent_max_steps: int = 5
+    agent_max_evidence: int = 8
+    agent_read_max_lines: int = 120
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

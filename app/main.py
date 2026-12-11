@@ -11,10 +11,11 @@ from app.api.jobs import router as jobs_router
 from app.api.semantic_indexing import (
     router as semantic_indexing_router,
 )
+from app.api.tree_index import router as tree_index_router
 
 app = FastAPI(
     title="AI Codebase Intelligence API",
-    version="0.1.0",
+    version="0.2.0",
 )
 
 app.include_router(auth_router)
@@ -23,6 +24,7 @@ app.include_router(ingestion_router)
 app.include_router(chunking_router)
 app.include_router(metadata_router)
 app.include_router(semantic_indexing_router)
+app.include_router(tree_index_router)
 app.include_router(search_router)
 app.include_router(rag_router)
 app.include_router(jobs_router)

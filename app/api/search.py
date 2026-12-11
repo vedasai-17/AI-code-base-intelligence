@@ -17,7 +17,13 @@ from app.schemas.search import (
     HybridSearchResponse,
     RerankedSearchRequest,
     RerankedSearchResponse,
+    VectorlessSearchRequest,
+    VectorlessSearchResponse,
+    FusedSearchRequest,
+    FusedSearchResponse,
 )
+from app.services.fused_search import FusedSearchService
+from app.services.vectorless_search import VectorlessSearchService
 from app.services.semantic_search import SemanticSearchService
 
 
@@ -30,6 +36,13 @@ service = SemanticSearchService()
 bm25_service = BM25SearchService()
 hybrid_service = HybridSearchService()
 reranked_service = RerankedSearchService()
+vectorless_service = VectorlessSearchService()
+fused_service = FusedSearchService(
+    hybrid=hybrid_service,
+    bm25=bm25_service,
+    vectorless=vectorless_service,
+    reranker=reranked_service.reranker,
+)
 
 @router.post(
     "/semantic",
@@ -210,4 +223,94 @@ def reranked_search(
         raise HTTPException(
             status_code=400,
             detail=str(exc),
-        )   
+        )
+
+
+def _check_repository(
+    db: Session,
+    repository_id: int,
+    current_user: User,
+) -> None:
+    repository = db.get(
+        Repository,
+        repository_id,
+    )
+
+    if repository is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Repository not found",
+        )
+
+    if repository.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="Repository does not belong to current user",
+        )
+
+
+@router.post(
+    "/vectorless",
+    response_model=VectorlessSearchResponse,
+)
+def vectorless_search(
+    data: VectorlessSearchRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Tree navigation search: no embeddings, no vector database."""
+
+    _check_repository(db, data.repository_id, current_user)
+
+    try:
+        results = vectorless_service.search(
+            db=db,
+            repository_id=data.repository_id,
+            query=data.query,
+            top_k=data.top_k,
+            navigation=data.navigation,
+        )
+
+        return VectorlessSearchResponse(
+            query=data.query,
+            results=results,
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        )
+
+
+@router.post(
+    "/fused",
+    response_model=FusedSearchResponse,
+)
+def fused_search(
+    data: FusedSearchRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Vector (BM25 + semantic) and vectorless results fused, then reranked."""
+
+    _check_repository(db, data.repository_id, current_user)
+
+    try:
+        results = fused_service.search(
+            db=db,
+            repository_id=data.repository_id,
+            query=data.query,
+            top_k=data.top_k,
+        )
+
+        return FusedSearchResponse(
+            query=data.query,
+            results=results,
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        )

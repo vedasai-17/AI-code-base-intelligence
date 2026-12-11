@@ -4,6 +4,7 @@ from app.services.chunking import ChunkingService
 from app.services.ingestion import IngestionService
 from app.services.metadata_extraction import MetadataExtractionService
 from app.services.semantic_indexing import SemanticIndexingService
+from app.services.tree_index import TreeIndexService
 
 
 @celery_app.task(
@@ -55,6 +56,16 @@ def index_repository_task(
 
         self.update_state(
             state="PROGRESS",
+            meta={"stage": "tree_indexing"},
+        )
+
+        tree_nodes_created = TreeIndexService().build_repository(
+            db=db,
+            repository_id=repository_id,
+        )
+
+        self.update_state(
+            state="PROGRESS",
             meta={"stage": "semantic_indexing"},
         )
 
@@ -70,6 +81,7 @@ def index_repository_task(
             "files_ingested": files_ingested,
             "chunks_created": chunks_created,
             "symbols_created": symbols_created,
+            "tree_nodes_created": tree_nodes_created,
             "vectors_indexed": vectors_indexed,
         }
 
