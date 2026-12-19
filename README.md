@@ -824,6 +824,7 @@ The final result is a system where the LLM is one component inside a larger back
 - **Small models need guardrails, not trust.** The agent uses JSON mode, a step limit, duplicate detection, a fallback path and a citation check, because a 3B model will sometimes loop or produce invalid output.
 - **Not every question needs an agent.** The router keeps simple lookups on the single-call path and spends extra LLM calls only on multi-hop questions.
 
-## Credits
+## Project history
 
-The original v0.1 system was built by [Ladinski](https://github.com/Ladinski/AI-Codebase-Intelligence). v0.2 (vectorless retrieval, vector + vectorless fusion, agentic RAG, router, offline evaluation) was added in this repository.
+- **v0.1:** the hybrid RAG pipeline (BM25 + semantic search, RRF, cross-encoder reranking), background indexing with Celery, Redis caching, JWT authentication and the MCP server.
+- **v0.2:** vectorless retrieval, vector + vectorless fusion, agentic RAG, the query router and offline evaluation.
