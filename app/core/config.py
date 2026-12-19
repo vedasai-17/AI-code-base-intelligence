@@ -14,7 +14,10 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 60
 
     # LLM
+    llm_provider: str = "ollama"  # ollama | gemini
     llm_timeout_seconds: float = 120.0
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
 
     # Vectorless tree index
     tree_summary_mode: str = "structural"  # structural | llm
