@@ -5,6 +5,9 @@ from app.core.config import settings
 
 INDEX_DIMENSION = 384
 
+# Pinecone accepts at most this many ids in one delete request.
+DELETE_BATCH_SIZE = 1000
+
 
 class VectorStoreService:
     def __init__(self):
@@ -39,17 +42,38 @@ class VectorStoreService:
             ),
         )
 
-    def upsert_chunks(
+    def replace_chunks(
         self,
         repository_id: int,
         vectors: list[dict],
     ):
+        """Store a repository's vectors and remove those of its last indexing.
+
+        Re-indexing gives every chunk a new id, so without the clean-up,
+        deleted code would keep showing up in search results.
+        """
         namespace = f"repository-{repository_id}"
+
+        old_ids = {
+            item.id
+            for page in self.index.list(namespace=namespace)
+            for item in page.vectors
+        }
 
         self.index.upsert(
             vectors=vectors,
             namespace=namespace,
         )
+
+        stale_ids = sorted(
+            old_ids - {vector["id"] for vector in vectors}
+        )
+
+        for start in range(0, len(stale_ids), DELETE_BATCH_SIZE):
+            self.index.delete(
+                ids=stale_ids[start : start + DELETE_BATCH_SIZE],
+                namespace=namespace,
+            )
 
     def search(
         self,

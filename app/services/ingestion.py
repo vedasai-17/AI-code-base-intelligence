@@ -1,4 +1,5 @@
-from pathlib import Path
+from fnmatch import fnmatchcase
+from pathlib import Path, PurePath
 
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
@@ -51,7 +52,39 @@ IGNORED_FILES = {
     "README.md",
 }
 
+# Test code repeats the words of the code it tests, so it crowds real code out
+# of the search results.
+TEST_DIRECTORIES = {
+    "test",
+    "tests",
+    "__tests__",
+}
+
+TEST_FILE_PATTERNS = (
+    "test_*.py",
+    "*_test.py",
+    "conftest.py",
+    "*_test.go",
+    "*.test.*",
+    "*.spec.*",
+)
+
 MAX_FILE_SIZE = 1_000_000
+
+
+def is_test_file(relative_path: PurePath) -> bool:
+    if any(
+        part.lower() in TEST_DIRECTORIES
+        for part in relative_path.parts[:-1]
+    ):
+        return True
+
+    name = relative_path.name.lower()
+
+    return any(
+        fnmatchcase(name, pattern)
+        for pattern in TEST_FILE_PATTERNS
+    )
 
 
 class IngestionService:
@@ -101,6 +134,9 @@ class IngestionService:
                 continue
 
             if relative_path.name in IGNORED_FILES:
+                continue
+
+            if is_test_file(relative_path):
                 continue
 
             if file_path.suffix.lower() not in ALLOWED_EXTENSIONS:

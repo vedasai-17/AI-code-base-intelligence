@@ -68,7 +68,7 @@ class SemanticIndexingService:
                 }
             )
 
-        self.vector_store.upsert_chunks(
+        self.vector_store.replace_chunks(
             repository_id=repository_id,
             vectors=vectors,
         )
