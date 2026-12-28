@@ -20,11 +20,13 @@ app = FastAPI(
 
 app.include_router(auth_router)
 app.include_router(repositories_router)
-app.include_router(ingestion_router)
-app.include_router(chunking_router)
-app.include_router(metadata_router)
-app.include_router(semantic_indexing_router)
-app.include_router(tree_index_router)
+# Single indexing steps, hidden from /docs. They still work for testing;
+# POST /jobs/index-repository runs all of them in the background.
+app.include_router(ingestion_router, include_in_schema=False)
+app.include_router(chunking_router, include_in_schema=False)
+app.include_router(metadata_router, include_in_schema=False)
+app.include_router(semantic_indexing_router, include_in_schema=False)
+app.include_router(tree_index_router, include_in_schema=False)
 app.include_router(search_router)
 app.include_router(rag_router)
 app.include_router(jobs_router)
