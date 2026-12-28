@@ -1,3 +1,6 @@
+import httpx
+import pytest
+
 from app.core.config import settings
 from app.services import llm as llm_module
 from app.services.llm import LLMService
@@ -62,3 +65,48 @@ def test_ollama_stays_the_default(monkeypatch):
 
     assert calls["url"].endswith("/api/generate")
     assert result["answer"] == "ok"
+
+
+def _use_gemini(monkeypatch, statuses):
+    """Make Gemini answer with each status in turn; return the calls and sleeps."""
+    calls, sleeps = [], []
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        status = statuses[len(calls)]
+        calls.append(status)
+        return httpx.Response(
+            status,
+            json={"candidates": [{"content": {"parts": [{"text": "ok"}]}}]},
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr(settings, "llm_provider", "gemini")
+    monkeypatch.setattr(settings, "gemini_api_key", "test-key")
+    monkeypatch.setattr(llm_module.httpx, "post", fake_post)
+    monkeypatch.setattr(llm_module.time, "sleep", sleeps.append)
+    return calls, sleeps
+
+
+def test_gemini_retries_temporary_errors(monkeypatch):
+    calls, sleeps = _use_gemini(monkeypatch, [503, 429, 200])
+
+    assert LLMService().generate("prompt")["answer"] == "ok"
+    assert calls == [503, 429, 200]
+    assert sleeps == [2, 5]
+
+
+def test_gemini_does_not_retry_a_bad_key(monkeypatch):
+    calls, sleeps = _use_gemini(monkeypatch, [403])
+
+    with pytest.raises(httpx.HTTPStatusError):
+        LLMService().generate("prompt")
+    assert calls == [403]
+    assert sleeps == []
+
+
+def test_gemini_gives_up_after_the_last_retry(monkeypatch):
+    calls, _ = _use_gemini(monkeypatch, [503] * 4)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        LLMService().generate("prompt")
+    assert len(calls) == 4
