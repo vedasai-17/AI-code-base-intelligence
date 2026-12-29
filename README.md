@@ -37,7 +37,7 @@ Instead of sending an entire repository to an LLM, the system retrieves only the
 - Docker Compose environment
 - **New in v0.2:** vectorless tree retrieval (no embeddings)
 - **New in v0.2:** vector + vectorless fusion (RRF across retriever types)
-- **New in v0.2:** agentic RAG with 5 read-only tools and guardrails
+- **New in v0.2:** agentic RAG built with LangGraph, with 5 read-only tools and guardrails
 - **New in v0.2:** query router (fast path vs agent)
 - **New in v0.2:** agent runs as a Celery job; agent trace returned for explainability
 
@@ -71,7 +71,7 @@ BM25 Search          Semantic Embeddings        Tree Index (v0.2)
                                     |                 (RRF + rerank + 1 LLM call)
                                     no
                                     v
-                         Agent loop (v0.2)
+                         LangGraph agent (v0.2)
            search_code | tree_search | find_symbol | read_code | list_dir
                                     |
                                     v
@@ -235,7 +235,30 @@ If the vector side is down (Pinecone or embeddings unavailable), fused search **
 
 ### Agentic RAG
 
-The agent turns the fixed pipeline into a loop. Each step, the LLM returns one JSON tool call:
+The agent turns the fixed pipeline into a loop, built as a **LangGraph** `StateGraph` in `app/services/agent/agent.py`:
+
+```text
+START -> decide -> run_tool --+
+           ^                  |
+           +-- not done yet --+
+                              | done
+                              v
+        evidence found? -- no --> fallback (fused search)
+                | yes                |
+                v                    v
+              write_answer  <--------+
+                v
+               END
+```
+
+| Node | Job |
+| --- | --- |
+| `decide` | the LLM picks one tool, or finishes |
+| `run_tool` | runs the tool and keeps new evidence |
+| `fallback` | uses fused search if no evidence was found |
+| `write_answer` | writes the answer with citations |
+
+The nodes share one typed state: the question, tool history, evidence, token counts and stop reason. In the `decide` node, the LLM returns one JSON tool call:
 
 | Tool | Backed by | Best for |
 | --- | --- | --- |
@@ -524,7 +547,7 @@ It does not expose arbitrary shell execution or unrestricted file modification.
 - Cross-Encoder reranking
 - Ollama (JSON mode for agent tool calls)
 - Python `ast` tree index (vectorless retrieval)
-- ReAct-style agent loop (no agent framework, plain Python)
+- LangGraph (ReAct-style agent graph)
 
 ### Infrastructure
 
@@ -666,7 +689,7 @@ From Swagger you can:
 docker compose exec api pytest -q
 ```
 
-v0.2 adds 36 unit tests covering the tree builder, vectorless navigation, cross-retriever fusion, the router, the agent loop and its guardrails. They use an in-memory SQLite database and scripted fake LLMs, so they run without Postgres, Pinecone or Ollama:
+The unit tests cover the tree builder, vectorless navigation, cross-retriever fusion, the router, the agent loop and its guardrails. They use an in-memory SQLite database and scripted fake LLMs, so they run without Postgres, Pinecone or Ollama:
 
 ```bash
 pip install -r requirements.txt
@@ -828,3 +851,4 @@ The final result is a system where the LLM is one component inside a larger back
 
 - **v0.1:** the hybrid RAG pipeline (BM25 + semantic search, RRF, cross-encoder reranking), background indexing with Celery, Redis caching, JWT authentication and the MCP server.
 - **v0.2:** vectorless retrieval, vector + vectorless fusion, agentic RAG, the query router and offline evaluation.
+- **Later:** the agent loop was moved from plain Python to LangGraph, with the same behaviour.

@@ -172,3 +172,68 @@ def test_find_symbol_prefers_exact_match(db, indexed):
 
     assert evidence[0]["symbol"] == "login"
     assert evidence[0]["path"] == "app/services/auth.py"
+
+
+def test_agent_is_a_langgraph_graph():
+    graph = make_service(ScriptedLLM([])).graph.get_graph()
+    edges = {(edge.source, edge.target) for edge in graph.edges}
+
+    assert {"decide", "run_tool", "fallback", "write_answer"} <= set(graph.nodes)
+    assert edges == {
+        ("__start__", "decide"),
+        ("decide", "decide"),
+        ("decide", "run_tool"),
+        ("decide", "fallback"),
+        ("decide", "write_answer"),
+        ("run_tool", "decide"),
+        ("run_tool", "fallback"),
+        ("run_tool", "write_answer"),
+        ("fallback", "write_answer"),
+        ("write_answer", "__end__"),
+    }
+
+
+def test_agent_retries_after_one_bad_output(db, indexed):
+    llm = ScriptedLLM(["garbage", call("find_symbol", name="hash_password"), call("finish")])
+
+    result = make_service(llm).answer(db=db, repository_id=indexed.id, query="hashing?")
+
+    assert [s["action"] for s in result["trace"]] == ["invalid_output", "find_symbol", "finish"]
+    assert result["stop_reason"] == "finished"
+    # 3 decisions (10 + 5 tokens each) and 1 answer (100 + 20)
+    assert (result["prompt_tokens"], result["completion_tokens"]) == (130, 35)
+
+
+def test_agent_can_use_every_allowed_step(db, indexed):
+    llm = ScriptedLLM([call("find_symbol", name=f"missing_{n}") for n in range(19)]
+                      + [call("find_symbol", name="hash_password")])
+
+    result = make_service(llm).answer(db=db, repository_id=indexed.id, query="q", max_steps=20)
+
+    assert result["steps"] == 20
+    assert result["stop_reason"] == "step_limit"
+
+
+def test_agent_raises_when_nothing_is_found(db, indexed):
+    class EmptyFused:
+        def search(self, **kwargs):
+            return []
+
+    with pytest.raises(ValueError, match="No relevant code context found"):
+        make_service(ScriptedLLM([call("finish")]), fused=EmptyFused()).answer(
+            db=db, repository_id=indexed.id, query="q"
+        )
+
+
+def test_questions_do_not_share_state(db, indexed):
+    service = make_service(
+        ScriptedLLM([
+            call("find_symbol", name="hash_password"), call("finish"),
+            call("find_symbol", name="hash_password"), call("finish"),
+        ])
+    )
+
+    first = service.answer(db=db, repository_id=indexed.id, query="q")
+    second = service.answer(db=db, repository_id=indexed.id, query="q")
+
+    assert first == second
